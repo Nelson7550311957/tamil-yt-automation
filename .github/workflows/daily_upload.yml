@@ -1,0 +1,78 @@
+name: Tamil YouTube Daily Upload
+
+on:
+  schedule:
+    # 5:00 PM IST = 11:30 AM UTC  (IST is UTC+5:30)
+    - cron: "30 11 * * *"
+
+  # Allow manual trigger from GitHub Actions tab
+  workflow_dispatch:
+
+jobs:
+  upload-video:
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout repo ─────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Install system dependencies (fonts + ffmpeg) ──────────────────
+      - name: Install system packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-noto fonts-noto-cjk \
+            fonts-noto-color-emoji language-pack-ta
+          fc-cache -fv
+
+      # ── 3. Set up Python ─────────────────────────────────────────────────
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      # ── 4. Install Python dependencies ───────────────────────────────────
+      - name: Install Python packages
+        run: |
+          pip install --upgrade pip
+          pip install \
+            moviepy==1.0.3 \
+            gtts \
+            Pillow \
+            google-api-python-client \
+            google-auth-httplib2 \
+            google-auth-oauthlib \
+            numpy
+
+      # ── 5. Restore YouTube token from secret ─────────────────────────────
+      - name: Restore YouTube credentials
+        run: |
+          echo '${{ secrets.YOUTUBE_TOKEN }}' > token.json
+
+      # ── 6. Restore used_quotes.json from cache ───────────────────────────
+      - name: Restore used quotes cache
+        uses: actions/cache@v4
+        with:
+          path: used_quotes.json
+          key: used-quotes-${{ github.run_number }}
+          restore-keys: |
+            used-quotes-
+
+      # ── 7. Generate video and upload ─────────────────────────────────────
+      - name: Generate and upload Tamil motivational video
+        run: python generate_and_upload.py
+
+      # ── 8. Save updated used_quotes.json ─────────────────────────────────
+      - name: Save used quotes cache
+        uses: actions/cache@v4
+        with:
+          path: used_quotes.json
+          key: used-quotes-${{ github.run_number }}
+
+      # ── 9. Clean up output folder (keep repo small) ───────────────────────
+      - name: Clean up generated files
+        if: always()
+        run: |
+          rm -rf output/
+          rm -f token.json
